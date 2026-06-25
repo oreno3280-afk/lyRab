@@ -1,13 +1,22 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase.js'
+import { useAuth } from '../context/AuthContext.jsx'
+import { homeForRole } from '../lib/helpers.js'
 
 export default function Login() {
-  const navigate = useNavigate()
+  const { user, role, loading: authLoading } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [pesan, setPesan] = useState('')
   const [loading, setLoading] = useState(false)
+
+  // Once auth context is settled and a user is present, route by role.
+  // Reacting to context state (instead of navigating manually right after
+  // sign-in) avoids the race where role/session aren't loaded yet.
+  if (!authLoading && user) {
+    return <Navigate to={homeForRole(role)} replace />
+  }
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -36,8 +45,9 @@ export default function Login() {
       return
     }
 
-    // Role-based redirect is handled by the "/" route.
-    navigate('/')
+    // No manual navigate: the auth listener loads the profile and the
+    // reactive <Navigate> above sends the user to their role's home.
+    setLoading(false)
   }
 
   return (

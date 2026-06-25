@@ -30,6 +30,7 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     let active = true
 
+    // Initial determination: resolve session + profile, then release the gate.
     supabase.auth.getSession().then(async ({ data }) => {
       if (!active) return
       setSession(data.session)
@@ -37,9 +38,19 @@ export function AuthProvider({ children }) {
       setLoading(false)
     })
 
-    const { data: sub } = supabase.auth.onAuthStateChange(async (_event, newSession) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, newSession) => {
+      // INITIAL_SESSION is already handled by getSession above.
+      if (event === 'INITIAL_SESSION') return
       setSession(newSession)
-      await loadProfile(newSession?.user?.id)
+      // Token refresh / user metadata update don't change the profile we hold,
+      // so don't re-gate the whole app (avoids a "Memuat..." flicker).
+      if (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') return
+      // SIGNED_IN / SIGNED_OUT: gate until the new profile (and role) is loaded
+      // so ProtectedRoute never evaluates a stale/null role.
+      setLoading(true)
+      loadProfile(newSession?.user?.id).finally(() => {
+        if (active) setLoading(false)
+      })
     })
 
     return () => {

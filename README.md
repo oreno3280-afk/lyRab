@@ -87,8 +87,15 @@ Open the URL Vite prints (default http://localhost:5173).
 
 - **Passwords do not migrate** from the old MySQL `users` table (Supabase Auth hashes
   differently). Accounts must be re-created via register / Kelola Pengguna.
-- **Contact number** is stored in its own `no_hp_kontak` column instead of being embedded
-  inside `keluhan` like the PHP version did — cleaner data, same behavior in the UI.
+- **Privilege model (hardened):** self-signup always creates a `pelanggan` (the signup
+  trigger ignores any client-supplied role), and only `super_admin` can update/delete
+  `profiles` rows via RLS. Admin/super_admin accounts are created exclusively through the
+  `manage-users` Edge Function (service-role, server-side).
+- **`schema.sql` is idempotent** — safe to re-run (policies use `drop policy if exists`,
+  the realtime publication add is guarded).
+- Any authenticated user can read the `profiles` table (needed so chat can show staff
+  names). Acceptable for this app's scope; tighten with stricter select policies if your
+  data is sensitive.
 - **Dead PHP files were not ported and have been deleted** from the old project (they used
   the old `$conn` variable, linked to pages that never existed, or were empty):
   `admin/tiket.php`, `admin/update_status.php`, `admin/service.php`, `admin/tracking.php`,

@@ -95,6 +95,8 @@ security definer
 set search_path = public
 as $$
 begin
+  -- Always 'pelanggan' for self-signup. Never trust a client-supplied role here;
+  -- staff roles are set server-side by the manage-users Edge Function.
   insert into public.profiles (id, nama_lengkap, email, no_hp, alamat, role)
   values (
     new.id,
@@ -102,7 +104,7 @@ begin
     new.email,
     new.raw_user_meta_data->>'no_hp',
     new.raw_user_meta_data->>'alamat',
-    coalesce(new.raw_user_meta_data->>'role', 'pelanggan')
+    'pelanggan'
   )
   on conflict (id) do nothing;
   return new;
@@ -123,45 +125,56 @@ alter table public.chat_service     enable row level security;
 alter table public.laporan_keuangan enable row level security;
 
 -- profiles -------------------------------------------------------------
+drop policy if exists "profiles_select_authenticated" on public.profiles;
 create policy "profiles_select_authenticated"
   on public.profiles for select
   to authenticated
   using (true);
 
-create policy "profiles_update_self_or_superadmin"
+-- Only super_admin may update profiles. There is no self-service profile edit,
+-- and allowing self-update would let a user change their own role/status.
+drop policy if exists "profiles_update_self_or_superadmin" on public.profiles;
+drop policy if exists "profiles_update_superadmin" on public.profiles;
+create policy "profiles_update_superadmin"
   on public.profiles for update
   to authenticated
-  using (id = auth.uid() or public.user_role() = 'super_admin')
-  with check (id = auth.uid() or public.user_role() = 'super_admin');
+  using (public.user_role() = 'super_admin')
+  with check (public.user_role() = 'super_admin');
 
+drop policy if exists "profiles_delete_superadmin" on public.profiles;
 create policy "profiles_delete_superadmin"
   on public.profiles for delete
   to authenticated
   using (public.user_role() = 'super_admin');
 
 -- tiket_service --------------------------------------------------------
+drop policy if exists "tiket_select" on public.tiket_service;
 create policy "tiket_select"
   on public.tiket_service for select
   to authenticated
   using (user_id = auth.uid() or public.user_role() in ('admin','super_admin'));
 
+drop policy if exists "tiket_insert_own" on public.tiket_service;
 create policy "tiket_insert_own"
   on public.tiket_service for insert
   to authenticated
   with check (user_id = auth.uid());
 
+drop policy if exists "tiket_update_staff" on public.tiket_service;
 create policy "tiket_update_staff"
   on public.tiket_service for update
   to authenticated
   using (public.user_role() in ('admin','super_admin'))
   with check (public.user_role() in ('admin','super_admin'));
 
+drop policy if exists "tiket_delete_superadmin" on public.tiket_service;
 create policy "tiket_delete_superadmin"
   on public.tiket_service for delete
   to authenticated
   using (public.user_role() = 'super_admin');
 
 -- chat_service ---------------------------------------------------------
+drop policy if exists "chat_select" on public.chat_service;
 create policy "chat_select"
   on public.chat_service for select
   to authenticated
@@ -173,6 +186,7 @@ create policy "chat_select"
     )
   );
 
+drop policy if exists "chat_insert" on public.chat_service;
 create policy "chat_insert"
   on public.chat_service for insert
   to authenticated
@@ -188,11 +202,13 @@ create policy "chat_insert"
   );
 
 -- laporan_keuangan -----------------------------------------------------
+drop policy if exists "laporan_select_staff" on public.laporan_keuangan;
 create policy "laporan_select_staff"
   on public.laporan_keuangan for select
   to authenticated
   using (public.user_role() in ('admin','super_admin'));
 
+drop policy if exists "laporan_write_staff" on public.laporan_keuangan;
 create policy "laporan_write_staff"
   on public.laporan_keuangan for all
   to authenticated
@@ -206,16 +222,24 @@ insert into storage.buckets (id, name, public)
 values ('kerusakan', 'kerusakan', true)
 on conflict (id) do nothing;
 
+drop policy if exists "kerusakan_public_read" on storage.objects;
 create policy "kerusakan_public_read"
   on storage.objects for select
   using (bucket_id = 'kerusakan');
 
+drop policy if exists "kerusakan_auth_insert" on storage.objects;
 create policy "kerusakan_auth_insert"
   on storage.objects for insert
   to authenticated
   with check (bucket_id = 'kerusakan');
 
 -- ---------------------------------------------------------------------
--- 9. REALTIME for live chat
+-- 9. REALTIME for live chat (safe to re-run)
 -- ---------------------------------------------------------------------
-alter publication supabase_realtime add table public.chat_service;
+do $$
+begin
+  alter publication supabase_realtime add table public.chat_service;
+exception
+  when duplicate_object then null;  -- already added
+  when others then null;            -- publication missing / insufficient priv: ignore
+end $$;
