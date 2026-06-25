@@ -1,0 +1,74 @@
+import { createContext, useContext, useEffect, useState } from 'react'
+import { supabase } from '../lib/supabase.js'
+
+const AuthContext = createContext(null)
+
+export function AuthProvider({ children }) {
+  const [session, setSession] = useState(null)
+  const [profile, setProfile] = useState(null)
+  const [loading, setLoading] = useState(true)
+
+  // Load the profile row (role, nama_lengkap, etc.) for the logged-in user.
+  async function loadProfile(userId) {
+    if (!userId) {
+      setProfile(null)
+      return
+    }
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', userId)
+      .single()
+    if (error) {
+      console.error('Gagal memuat profil:', error.message)
+      setProfile(null)
+    } else {
+      setProfile(data)
+    }
+  }
+
+  useEffect(() => {
+    let active = true
+
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (!active) return
+      setSession(data.session)
+      await loadProfile(data.session?.user?.id)
+      setLoading(false)
+    })
+
+    const { data: sub } = supabase.auth.onAuthStateChange(async (_event, newSession) => {
+      setSession(newSession)
+      await loadProfile(newSession?.user?.id)
+    })
+
+    return () => {
+      active = false
+      sub.subscription.unsubscribe()
+    }
+  }, [])
+
+  async function signOut() {
+    await supabase.auth.signOut()
+    setProfile(null)
+    setSession(null)
+  }
+
+  const value = {
+    session,
+    user: session?.user ?? null,
+    profile,
+    role: profile?.role ?? null,
+    loading,
+    refreshProfile: () => loadProfile(session?.user?.id),
+    signOut,
+  }
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext)
+  if (!ctx) throw new Error('useAuth must be used within AuthProvider')
+  return ctx
+}

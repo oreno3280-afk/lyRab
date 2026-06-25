@@ -1,0 +1,11 @@
+# Netlify build config. Set the site's base directory to "web" in Netlify UI,
+# or deploy from this folder directly.
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+# SPA fallback: every route serves index.html so React Router can handle it.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
