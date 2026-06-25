@@ -1,7 +1,8 @@
 # FixNow (Netlify + Supabase rewrite)
 
-React (Vite) + Supabase rewrite of the original PHP/MySQL FixNow app. The old PHP
-source is left untouched in the parent folder; this `web/` folder is the new app.
+React (Vite) + Supabase rewrite of the original PHP/MySQL FixNow app. The old PHP source
+has been removed; this React app is now the whole project (the original PHP is still
+recoverable from git history if needed).
 
 - **Frontend:** React 18 + React Router 6 + Tailwind CSS 4 (plain JavaScript, no TypeScript)
 - **Backend:** Supabase — Auth, PostgreSQL (with Row Level Security), Storage, Realtime, Edge Functions
@@ -57,7 +58,6 @@ super_admin. To break the chicken-and-egg:
 ## 2. Run locally
 
 ```bash
-cd web
 npm install
 copy .env.example .env      # Windows  (use "cp" on macOS/Linux)
 # edit .env and paste your VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY
@@ -73,9 +73,8 @@ Open the URL Vite prints (default http://localhost:5173).
 1. Push this repo to GitHub/GitLab.
 2. In Netlify: **Add new site → Import an existing project**.
 3. Build settings:
-   - **Base directory:** `web`
    - **Build command:** `npm run build`
-   - **Publish directory:** `web/dist`
+   - **Publish directory:** `dist`
    (These are also encoded in [`netlify.toml`](netlify.toml).)
 4. **Site settings → Environment variables**, add:
    - `VITE_SUPABASE_URL`
